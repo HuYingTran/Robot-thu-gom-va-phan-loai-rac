@@ -4,7 +4,7 @@
 // ================= SƠ ĐỒ NỐI DÂY CẢM BIẾN HC-SR04 =================
 // Mỗi cảm biến dùng 2 chân: TRIG (ra) và ECHO (vào) nối với ESP32.
 //  - Sensor 0 (D0)  = cảm biến TRƯỚC (tránh vật cản):
-//        TRIG -> GPIO13,  ECHO -> GPIO33
+//        TRIG -> GPIO13,  ECHO -> GPIO25
 //  - Sensor 1 (D1)  = cảm biến TRÁI:
 //        TRIG -> GPIO12,  ECHO -> GPIO32
 //  - Sensor 2 (D2)  = cảm biến PHẢI:
@@ -14,12 +14,12 @@
 //  - Sensor 4 (D4)  = cảm biến MỨC THÙNG KIM LOẠI:
 //        TRIG -> GPIO26,  ECHO -> GPIO39
 //  - Sensor 5 (D5)  = cảm biến MỨC THÙNG THƯỜNG:
-//        TRIG -> GPIO25,  ECHO -> GPIO36
+//        TRIG -> GPIO33,  ECHO -> GPIO36
 // VCC -> 5V (hoặc 3.3V tùy module), GND chung với ESP32.
 // ==================================================================
 
-static const uint8_t trigPins[ULTRA_COUNT] = {13, 12, 14, 27, 26, 25};
-static const uint8_t echoPins[ULTRA_COUNT] = {33, 32, 35, 34, 39, 36};
+static const uint8_t trigPins[ULTRA_COUNT] = {13, 12, 14, 27, 26, 33};
+static const uint8_t echoPins[ULTRA_COUNT] = {25, 32, 35, 34, 39, 36};
 
 static long readDistanceCm(uint8_t trigPin, uint8_t echoPin) {
   digitalWrite(trigPin, LOW);

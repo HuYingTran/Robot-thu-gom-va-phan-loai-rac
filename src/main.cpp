@@ -6,9 +6,9 @@
 
 // Tham số điều khiển chuyển động
 const int OBSTACLE_DISTANCE_CM = 20;      // < 20 cm coi như có vật cản
-const int FORWARD_SPEED = 180;            // tốc độ đi thẳng
-const int TURN_SPEED = 170;               // tốc độ khi quay
-const int BACK_SPEED = 160;               // tốc độ khi lùi
+const int FORWARD_SPEED = 120;            // tốc độ đi thẳng (0..255)
+const int TURN_SPEED = 110;               // tốc độ khi quay (0..255)
+const int BACK_SPEED = 100;               // tốc độ khi lùi (0..255)
 const int TRASH_DETECT_DISTANCE_CM = 15;  // khoảng cách cảm biến rác để bắt đầu gắp
 
 // 2 cảm biến khoảng cách kiểm tra mức rác trong thùng (D4, D5)
@@ -19,9 +19,13 @@ const int TRASH_DETECT_DISTANCE_CM = 15;  // khoảng cách cảm biến rác đ
 //  ESP32 GPIO3  -> qua trở / transistor -> buzzer hoặc LED báo
 const int BIN_FULL_DISTANCE_CM = 6;       // chỉnh theo cơ khí
 const uint8_t BIN_FULL_ALARM_PIN = 3;     // GPIO dùng để báo đầy (buzzer/LED)
+const unsigned long STARTUP_HOLD_MS = 3000;
+
+static unsigned long gStartupMs = 0;
+static bool gStartupReleased = false;
 
 void setup() {
-  Serial.begin(9600);
+  Serial.begin(115200);
 
   motorInit();
   ultrasonicInit();
@@ -29,9 +33,33 @@ void setup() {
 
   pinMode(BIN_FULL_ALARM_PIN, OUTPUT);
   digitalWrite(BIN_FULL_ALARM_PIN, LOW);
+
+  gStartupMs = millis();
+  Serial.println("[SYS] Startup setup state: hold 3s before run");
 }
 
 void loop() {
+  if (!gStartupReleased) {
+    unsigned long elapsed = millis() - gStartupMs;
+    if (elapsed < STARTUP_HOLD_MS) {
+      motorStop();
+      manipulatorUpdate();
+      static int lastShownSecond = -1;
+      int remainSec = (int)((STARTUP_HOLD_MS - elapsed + 999) / 1000);
+      if (remainSec != lastShownSecond) {
+        Serial.print("[SYS] Setup hold: ");
+        Serial.print(remainSec);
+        Serial.println("s");
+        lastShownSecond = remainSec;
+      }
+      delay(50);
+      return;
+    }
+
+    gStartupReleased = true;
+    Serial.println("[SYS] Startup hold done -> robot active");
+  }
+
   long distances[ULTRA_COUNT];
   ultrasonicReadAll(distances);
 
@@ -68,20 +96,15 @@ void loop() {
                  (binNonMetalDistance < BIN_FULL_DISTANCE_CM);
   digitalWrite(BIN_FULL_ALARM_PIN, binFull ? HIGH : LOW);
 
-  // Thuật toán di chuyển:
-  // - Trước trống -> đi thẳng
-  // - Trước có vật cản -> so sánh trái/phải và rẽ về phía trống hơn
-  // - Nếu cả trước/trái/phải đều gần (bị vây) -> lùi lại một đoạn, đo lại rồi rẽ
-
-  if (frontDistance > OBSTACLE_DISTANCE_CM) {
-    // Trước trống: đi thẳng, nhưng kiểm tra cảm biến rác phía trước gần
-    if (trashFrontDistance < TRASH_DETECT_DISTANCE_CM) {
-      // Phát hiện rác ngay phía trước -> dừng và tiến hành gắp & phân loại
-      motorStop();
-      manipulatorPickupAndSort();
-    } else {
-      motorSet(FORWARD_SPEED, FORWARD_SPEED);
-    }
+  // Ưu tiên nhặt rác khi MỘT TRONG HAI cảm biến phía trước phát hiện vật gần.
+  bool trashDetectedByFrontSensor = frontDistance < TRASH_DETECT_DISTANCE_CM;
+  bool trashDetectedByTrashSensor = trashFrontDistance < TRASH_DETECT_DISTANCE_CM;
+  if (trashDetectedByFrontSensor || trashDetectedByTrashSensor) {
+    motorStop();
+    manipulatorPickupAndSort();
+  } else if (frontDistance > OBSTACLE_DISTANCE_CM) {
+    // Trước trống: đi thẳng
+    motorSet(FORWARD_SPEED, FORWARD_SPEED);
   } else {
     // Có vật cản phía trước
     bool leftClear = leftDistance > OBSTACLE_DISTANCE_CM;
